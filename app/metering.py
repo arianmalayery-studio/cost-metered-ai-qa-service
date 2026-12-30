@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 import json
 from pathlib import Path
 import sqlite3
+
 from fastapi import HTTPException
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -17,9 +18,7 @@ class Settings(BaseSettings):
     db_path: str = "logs/cost_governance.db"
     jsonl_log_path: str = "logs/token_audit.jsonl"
 
-    class Config:
-        env_file = ".env"
-        extra = "ignore"
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 
 settings = Settings()
@@ -33,7 +32,9 @@ MODEL_PRICING_PER_1M: dict[str, dict[str, float]] = {
 
 
 class CostGovernanceLedger:
-    def __init__(self, db_path: str | None = None, jsonl_path: str | None = None):
+    def __init__(
+        self, db_path: str | None = None, jsonl_path: str | None = None
+    ):
         self.db_path = db_path or settings.db_path
         self.jsonl_path = jsonl_path or settings.jsonl_log_path
         Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
@@ -42,8 +43,7 @@ class CostGovernanceLedger:
 
     def _init_db(self) -> None:
         with sqlite3.connect(self.db_path) as conn:
-            conn.execute(
-                """
+            conn.execute("""
                 CREATE TABLE IF NOT EXISTS token_usage_log (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     timestamp_utc TEXT NOT NULL,
@@ -55,11 +55,14 @@ class CostGovernanceLedger:
                     output_tokens INTEGER NOT NULL,
                     cost_usd REAL NOT NULL
                 )
-                """
-            )
+                """)
 
-    def calculate_cost_usd(self, model: str, input_tokens: int, output_tokens: int) -> float:
-        rates = MODEL_PRICING_PER_1M.get(model, {"input": 0.50, "output": 3.00})
+    def calculate_cost_usd(
+        self, model: str, input_tokens: int, output_tokens: int
+    ) -> float:
+        rates = MODEL_PRICING_PER_1M.get(
+            model, {"input": 0.50, "output": 3.00}
+        )
         cost = (input_tokens / 1_000_000) * rates["input"] + (
             output_tokens / 1_000_000
         ) * rates["output"]
@@ -69,27 +72,33 @@ class CostGovernanceLedger:
         today_prefix = datetime.now(timezone.utc).strftime("%Y-%m-%d")
         with sqlite3.connect(self.db_path) as conn:
             row = conn.execute(
-                "SELECT COALESCE(SUM(cost_usd), 0.0) FROM token_usage_log WHERE timestamp_utc LIKE ?",
+                "SELECT COALESCE(SUM(cost_usd), 0.0) FROM token_usage_log "
+                "WHERE timestamp_utc LIKE ?",
                 (f"{today_prefix}%",),
             ).fetchone()
         return round(float(row[0]), 6)
 
-    def enforce_budget_guardrail(self, request_spend_so_far: float = 0.0) -> float:
+    def enforce_budget_guardrail(
+        self, request_spend_so_far: float = 0.0
+    ) -> float:
         daily_spent = self.get_today_spend_usd()
         if daily_spent >= settings.daily_spend_cap_usd:
             raise HTTPException(
                 status_code=429,
                 detail=(
                     f"Daily spend cap reached (${daily_spent:.4f} / "
-                    f"${settings.daily_spend_cap_usd:.2f} USD). Inference halted."
+                    f"${settings.daily_spend_cap_usd:.2f} USD). Inference "
+                    "halted."
                 ),
             )
         if request_spend_so_far >= settings.per_request_cap_usd:
             raise HTTPException(
                 status_code=429,
                 detail=(
-                    f"Per-request spend ceiling reached (${request_spend_so_far:.4f} / "
-                    f"${settings.per_request_cap_usd:.4f} USD). Retry loop halted."
+                    "Per-request spend ceiling reached "
+                    f"(${request_spend_so_far:.4f} / "
+                    f"${settings.per_request_cap_usd:.4f} USD). Retry loop "
+                    "halted."
                 ),
             )
         return round(settings.daily_spend_cap_usd - daily_spent, 6)
@@ -109,10 +118,20 @@ class CostGovernanceLedger:
             conn.execute(
                 """
                 INSERT INTO token_usage_log
-                (timestamp_utc, request_id, attempt, node, model, input_tokens, output_tokens, cost_usd)
+                (timestamp_utc, request_id, attempt, node, model,
+                 input_tokens, output_tokens, cost_usd)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (ts, request_id, attempt, node, model, input_tokens, output_tokens, cost_usd),
+                (
+                    ts,
+                    request_id,
+                    attempt,
+                    node,
+                    model,
+                    input_tokens,
+                    output_tokens,
+                    cost_usd,
+                ),
             )
         entry = {
             "timestamp_utc": ts,

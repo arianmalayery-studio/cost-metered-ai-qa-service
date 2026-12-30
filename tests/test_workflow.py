@@ -1,14 +1,14 @@
 # Pytest suite verifying QA retry self-correction & spend-cap enforcement
 
-from fastapi import HTTPException
-import pytest
 from app.metering import CostGovernanceLedger, settings
 from app.schemas import ExtractedInvoice, InvoiceLineItem, QACriticEvaluation
 from app.workflow import run_metered_extraction_workflow
+from fastapi import HTTPException
+import pytest
 
 
 class MockSelfCorrectingLLM:
-    """Simulates a flawed Attempt 1 that fails QA, followed by a clean Attempt 2."""
+    """Simulates a flawed Attempt 1 that fails QA, then a clean Attempt 2."""
 
     def __init__(self) -> None:
         self.extract_calls = 0
@@ -64,8 +64,13 @@ class MockSelfCorrectingLLM:
                 QACriticEvaluation(
                     score=0.45,
                     passed=False,
-                    defects=["Missing $24.00 tax and total_usd is 250.0 instead of 324.0"],
-                    repair_instructions="Include tax_usd=24.0 and recalculate total_usd=324.0",
+                    defects=[
+                        "Missing $24.00 tax and total_usd is 250.0 instead of "
+                        "324.0"
+                    ],
+                    repair_instructions=(
+                        "Include tax_usd=24.0 and recalculate total_usd=324.0"
+                    ),
                 ),
                 480,
                 95,
@@ -90,7 +95,10 @@ def test_qa_critic_catches_defect_and_retries(tmp_path):
     mock_llm = MockSelfCorrectingLLM()
 
     result = run_metered_extraction_workflow(
-        raw_text="Invoice INV-2026-884 from Northstar Cloud Ops: 2x Kubernetes Cluster Audit @ $150, tax $24, total $324.",
+        raw_text=(
+            "Invoice INV-2026-884 from Northstar Cloud Ops: 2x Kubernetes "
+            "Cluster Audit @ $150, tax $24, total $324."
+        ),
         ledger=ledger,
         llm_client=mock_llm,
     )
@@ -112,7 +120,9 @@ def test_daily_spend_cap_circuit_breaker(tmp_path, monkeypatch):
         jsonl_path=str(tmp_path / "cap.jsonl"),
     )
     # Record a call that exceeds the $0.001 cap
-    ledger.record_call("req_seed", 1, "extractor_node", "gemini-3-flash-preview", 5000, 1000)
+    ledger.record_call(
+        "req_seed", 1, "extractor_node", "gemini-3-flash-preview", 5000, 1000
+    )
 
     with pytest.raises(HTTPException) as exc:
         ledger.enforce_budget_guardrail()

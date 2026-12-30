@@ -1,17 +1,24 @@
 ﻿from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
 class InvoiceLineItem(BaseModel):
-    description: str = Field(..., description="Cleaned service or product description")
+    description: str = Field(
+        ..., description="Cleaned service or product description"
+    )
     quantity: float = Field(..., ge=0.01)
     unit_price_usd: float = Field(..., ge=0)
     line_total_usd: float = Field(..., ge=0)
 
 
 class ExtractedInvoice(BaseModel):
-    vendor_name: str = Field(..., description="Normalized legal or business vendor name")
-    invoice_number: str = Field(..., description="Alphanumeric invoice identifier")
+    vendor_name: str = Field(
+        ..., description="Normalized legal or business vendor name"
+    )
+    invoice_number: str = Field(
+        ..., description="Alphanumeric invoice identifier"
+    )
     issue_date: str = Field(..., description="ISO-8601 date YYYY-MM-DD")
     currency: Literal["USD"] = "USD"
     line_items: list[InvoiceLineItem] = Field(..., min_length=1)
@@ -22,23 +29,37 @@ class ExtractedInvoice(BaseModel):
 
 
 class QACriticEvaluation(BaseModel):
-    score: float = Field(..., ge=0.0, le=1.0, description="Quality score from 0.0 to 1.0")
-    passed: bool = Field(..., description="True only if all factual and arithmetic checks pass")
+    score: float = Field(
+        ..., ge=0.0, le=1.0, description="Quality score from 0.0 to 1.0"
+    )
+    passed: bool = Field(
+        ..., description="True only if all factual and arithmetic checks pass"
+    )
     defects: list[str] = Field(
         default_factory=list,
-        description="Specific arithmetic mismatches, missing fields, or hallucinations",
+        description=(
+            "Specific arithmetic mismatches, missing fields, or hallucinations"
+        ),
     )
     repair_instructions: str = Field(
         default="",
-        description="Actionable fix instructions for the Extractor node if passed is False",
+        description=(
+            "Actionable fix instructions for the Extractor node if passed is "
+            "False"
+        ),
     )
 
 
 class ExtractionRequest(BaseModel):
-    raw_text: str = Field(..., min_length=20, description="Unstructured email, OCR dump, or note")
+    raw_text: str = Field(
+        ..., min_length=20, description="Unstructured email, OCR dump, or note"
+    )
     simulate_flawed_first_draft: bool = Field(
         default=False,
-        description="Optional demo flag to showcase QA Critic catching and repairing a flawed draft",
+        description=(
+            "Optional demo flag to showcase QA Critic catching and repairing "
+            "a flawed draft"
+        ),
     )
 
 
